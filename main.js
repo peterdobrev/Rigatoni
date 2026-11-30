@@ -45,7 +45,10 @@ function schedule(mins = cfg.interval) {
   broadcast();
 }
 
-// ---------- start with Windows ----------
+const developmentLogin = process.platform === "darwin" && !app.isPackaged;
+const loginFile = path.join(app.getPath("home"), "Library", "LaunchAgents", "com.toni.rigatoni.development.plist");
+let loginError = "";
+
 function loginOptions() {
   if (process.platform === "darwin") return {};
   // in dev, electron.exe needs the app folder as its first argument
@@ -53,10 +56,41 @@ function loginOptions() {
     ? { path: process.execPath, args: ["--hidden"] }
     : { path: process.execPath, args: [path.resolve(__dirname), "--hidden"] };
 }
-const loginSupported = process.platform !== "darwin" || app.isPackaged;
-const openAtLogin = () => loginSupported && app.getLoginItemSettings(loginOptions()).openAtLogin;
+const loginSupported = ["darwin", "win32"].includes(process.platform);
+const openAtLogin = () => developmentLogin
+  ? fs.existsSync(loginFile)
+  : loginSupported && app.getLoginItemSettings(loginOptions()).openAtLogin;
+const xml = value => value.replace(/[<>&"']/g, character => ({
+  "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;",
+})[character]);
 const setOpenAtLogin = on => {
-  if (loginSupported) app.setLoginItemSettings({ openAtLogin: on, ...loginOptions() });
+  loginError = "";
+  if (!loginSupported) return;
+  try {
+    if (developmentLogin) {
+      if (on) {
+        const args = [process.execPath, path.resolve(__dirname), "--hidden"];
+        fs.mkdirSync(path.dirname(loginFile), { recursive: true });
+        fs.writeFileSync(loginFile, `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>com.toni.rigatoni.development</string>
+<key>ProgramArguments</key><array>${args.map(arg => `<string>${xml(arg)}</string>`).join("")}</array>
+<key>RunAtLoad</key><true/>
+</dict></plist>
+`);
+      } else if (fs.existsSync(loginFile)) {
+        fs.unlinkSync(loginFile);
+      }
+    } else {
+      app.setLoginItemSettings({ openAtLogin: on, ...loginOptions() });
+    }
+    if (Boolean(openAtLogin()) !== on) {
+      loginError = "The startup setting did not change. Check Toni in your system's Login Items or Startup Apps settings.";
+    }
+  } catch {
+    loginError = "Couldn't change login startup. Check your system permissions and try again.";
+  }
 };
 
 // ---------- windows ----------
@@ -139,7 +173,7 @@ function remind() {
 
 // ---------- state for the main window and tray ----------
 function state() {
-  return { interval: cfg.interval, sound: cfg.sound, stats: cfg.stats, paused: run.paused, pausedLeft: run.pausedLeft, nextAt: run.nextAt, openAtLogin: openAtLogin(), loginSupported, platform: process.platform };
+  return { interval: cfg.interval, sound: cfg.sound, stats: cfg.stats, paused: run.paused, pausedLeft: run.pausedLeft, nextAt: run.nextAt, openAtLogin: openAtLogin(), loginSupported, developmentLogin, loginError, platform: process.platform };
 }
 function broadcast() {
   if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send("state", state());

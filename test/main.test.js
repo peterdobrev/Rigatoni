@@ -9,9 +9,10 @@ const { pathToFileURL } = require("node:url");
 const root = path.resolve(__dirname, "..");
 const source = fs.readFileSync(path.join(root, "main.js"), "utf8");
 
-async function createApp({ settings, platform = "darwin", packaged = true, argv = [], load = true } = {}) {
+async function createApp({ settings, platform = "darwin", packaged = true, argv = [], load = true, loginWriteError = false, execPath = "/virtual/electron" } = {}) {
   let now = Date.parse("2026-11-19T12:00:00Z");
-  const windows = [], intervals = [], writes = [], loginChanges = [];
+  const windows = [], intervals = [], writes = [], loginChanges = [], files = new Map();
+  let loginEnabled = false;
   const ipcMain = new EventEmitter();
   const handlers = new Map();
   ipcMain.handle = (channel, handler) => handlers.set(channel, handler);
@@ -57,9 +58,9 @@ async function createApp({ settings, platform = "darwin", packaged = true, argv 
     isPackaged: packaged,
     requestSingleInstanceLock: () => true,
     setAppUserModelId() {},
-    getPath: () => "/virtual/toni",
-    getLoginItemSettings: () => ({ openAtLogin: false }),
-    setLoginItemSettings: options => loginChanges.push(options),
+    getPath: name => name === "home" ? "/virtual/home" : "/virtual/toni",
+    getLoginItemSettings: () => ({ openAtLogin: loginEnabled }),
+    setLoginItemSettings: options => { loginChanges.push(options); loginEnabled = options.openAtLogin; },
     whenReady: () => Promise.resolve(),
     quit() {},
   });
@@ -78,12 +79,20 @@ async function createApp({ settings, platform = "darwin", packaged = true, argv 
       if (name === "electron") return electron;
       if (name === "fs") return {
         readFileSync: () => settings,
-        writeFileSync: (_file, value) => writes.push(JSON.parse(value)),
+        writeFileSync: (file, value) => {
+          if (file.endsWith(".plist")) {
+            if (loginWriteError) throw new Error("Permission denied");
+            files.set(file, value);
+          } else writes.push(JSON.parse(value));
+        },
+        existsSync: file => files.has(file),
+        mkdirSync() {},
+        unlinkSync: file => files.delete(file),
       };
       return require(name);
     },
     __dirname: root,
-    process: { platform, argv: ["electron", root, ...argv], execPath: "/virtual/electron" },
+    process: { platform, argv: ["electron", root, ...argv], execPath },
     Date: Clock,
     setInterval: (callback, ms) => intervals.push({ callback, ms }),
   });
@@ -96,7 +105,7 @@ async function createApp({ settings, platform = "darwin", packaged = true, argv 
   const loaded = win => { win.webContents.emit("did-finish-load"); win.emit("ready-to-show"); };
   if (load) { loaded(card); loaded(main); }
   return {
-    app, main, card, ipcMain, handlers, event, invoke, send, loaded, powerMonitor, loginChanges, writes,
+    app, main, card, ipcMain, handlers, event, invoke, send, loaded, powerMonitor, loginChanges, writes, files,
     state: () => invoke("state:get"),
     now: () => now,
     advance: ms => { now += ms; },
@@ -268,8 +277,31 @@ test("packaged macOS login settings omit executable paths and Windows keeps its 
   windows.send("set", { openAtLogin: true });
   assert.equal(windows.loginChanges[0].path, "/virtual/electron");
   assert.equal(windows.loginChanges[0].args[0], "--hidden");
+});
+
+test("macOS development login starts the project quietly and can be disabled", async () => {
   const development = await createApp({ packaged: false });
+  assert.equal(development.state().openAtLogin, false);
   development.send("set", { openAtLogin: true });
-  assert.equal(development.state().loginSupported, false);
+  assert.equal(development.state().loginSupported, true);
+  assert.equal(development.state().openAtLogin, true);
+  const plist = development.files.get("/virtual/home/Library/LaunchAgents/com.toni.rigatoni.development.plist");
+  assert.ok(plist.includes(`<array><string>/virtual/electron</string><string>${root}</string><string>--hidden</string></array>`));
+  assert.match(plist, /<key>RunAtLoad<\/key><true\/>/);
   assert.equal(development.loginChanges.length, 0);
+  development.send("set", { openAtLogin: false });
+  assert.equal(development.state().openAtLogin, false);
+  assert.equal(development.files.size, 0);
+});
+
+test("development login escapes XML paths and reports failures without enabling startup", async () => {
+  const escaped = await createApp({ packaged: false, execPath: '/virtual/Toni & "friends"/electron' });
+  escaped.send("set", { openAtLogin: true });
+  assert.match([...escaped.files.values()][0], /Toni &amp; &quot;friends&quot;/);
+  const failed = await createApp({ packaged: false, loginWriteError: true });
+  failed.send("set", { openAtLogin: true });
+  assert.equal(failed.state().openAtLogin, false);
+  assert.match(failed.state().loginError, /permissions/);
+  failed.send("set", { openAtLogin: false });
+  assert.equal(failed.state().loginError, "");
 });

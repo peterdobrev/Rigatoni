@@ -24,8 +24,11 @@ function render() {
   $("pause").textContent = state.paused ? "Resume" : "Pause";
   $("login").checked = state.openAtLogin;
   $("login").disabled = !state.loginSupported;
-  $("login").title = state.loginSupported ? "" : "Available in the packaged app.";
+  $("login").title = state.loginSupported ? "" : "Login startup is supported on macOS and Windows.";
   $("login-label").textContent = state.platform === "darwin" ? "Start Toni at login" : "Start Toni when Windows starts";
+  $("login-hint").textContent = state.loginError || (!state.loginSupported
+    ? "Login startup is supported on macOS and Windows."
+    : state.developmentLogin ? "Starts quietly at your next login. Keep this project folder in place." : "");
   const n = state.stats.total;
   $("stats").textContent = n ? `${n} stretch${n === 1 ? "" : "es"} today` : "No stretches yet today.";
   tick();

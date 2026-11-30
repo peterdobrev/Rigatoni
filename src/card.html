@@ -50,6 +50,7 @@
   .ex-side { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
   .howto-btn { background: none; padding: 0; font-size: 13px; color: #333; }
   .howto-btn::after { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 2px 3px 6px; border: solid #333; border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
+  .howto-btn[aria-expanded="true"]::after { transform: rotate(225deg); margin-bottom: 0; }
   .ex-time { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
   .ex-done { display: flex; align-items: center; gap: 6px; color: var(--green); font-weight: 600; font-size: 13.5px; animation: pop .4s cubic-bezier(.3,1.6,.5,1); }
   .ex-done svg { width: 18px; height: 18px; }
@@ -76,10 +77,10 @@
       <div class="ex-head"><div class="ex-title" id="ex-title"></div><div class="ex-count" id="ex-count"></div></div>
       <div class="ex-desc" id="ex-desc"></div>
       <div class="ex-reps" id="ex-reps"></div>
-      <ol class="steps" id="steps" hidden></ol>
+      <ol class="steps" id="steps"></ol>
       <div class="ex-foot">
         <div class="foot-btns" id="foot-btns"></div>
-        <div class="ex-side"><button class="howto-btn" id="howto">How to</button><div class="ex-time" id="ex-time"></div></div>
+        <div class="ex-side"><button class="howto-btn" id="howto" aria-controls="steps" aria-expanded="true">Hide steps</button><div class="ex-time" id="ex-time"></div></div>
       </div>
     </div>
   </div>

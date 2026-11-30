@@ -33,7 +33,9 @@ function fillExercise() {
   $("ex-desc").textContent = ex.desc;
   $("ex-reps").textContent = ex.reps;
   $("steps").innerHTML = ex.steps.map(s => `<li>${s}</li>`).join("");
-  $("steps").hidden = true;
+  $("steps").hidden = false;
+  $("howto").textContent = "Hide steps";
+  $("howto").setAttribute("aria-expanded", "true");
   $("ex-time").textContent = ex.secs >= 60 ? `${ex.secs / 60} min` : `${ex.secs} sec`;
   $("bar").style.width = "0"; $("bar").classList.remove("ok");
   footer([["Start", start, "dark"], ["Snooze", snooze]]);
@@ -106,5 +108,10 @@ function hide() {
   }, 460);
 }
 
-$("howto").onclick = () => { $("steps").hidden = !$("steps").hidden; };
+$("howto").onclick = () => {
+  const expanded = $("steps").hidden;
+  $("steps").hidden = !expanded;
+  $("howto").textContent = expanded ? "Hide steps" : "Show steps";
+  $("howto").setAttribute("aria-expanded", String(expanded));
+};
 $("close").onclick = snooze;

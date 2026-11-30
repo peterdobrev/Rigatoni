@@ -96,8 +96,10 @@ async function main() {
     assert.equal(await evaluate(main, "clockTimer === null && document.documentElement.classList.contains('asleep')"), true);
     const initial = await evaluate(main, "toni.getState()");
     assert.equal(initial.stats.total, 0);
+    if (process.platform === "darwin") assert.equal(await evaluate(main, "document.getElementById('login').disabled"), false);
     await evaluate(main, "toni.setSettings({ sound: false }); toni.remindNow()");
     await waitFor(() => evaluate(card, "!document.getElementById('v-ex').hidden"), "exercise controls");
+    assert.equal(await evaluate(card, "!document.getElementById('steps').hidden && document.querySelectorAll('#steps li').length === 3"), true);
     await evaluate(main, "toni.setSettings({ paused: true }); toni.setSettings({ interval: 30 })");
     await evaluate(card, "document.querySelector('#foot-btns button').click()");
     await evaluate(card, "document.querySelector('#foot-btns button').click()");

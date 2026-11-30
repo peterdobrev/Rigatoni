@@ -8,8 +8,9 @@ function createCard() {
   const elements = new Map(), timeouts = new Map();
   let nextTimer = 0, reminder, hidden = 0;
   const element = () => ({
-    hidden: false, children: [], style: {}, offsetHeight: 140,
+    hidden: false, children: [], style: {}, attributes: {}, offsetHeight: 140,
     classList: { add() {}, remove() {}, toggle() {} },
+    setAttribute(name, value) { this.attributes[name] = value; },
     appendChild(child) { this.children.push(child); },
   });
   const context = vm.createContext({
@@ -24,7 +25,7 @@ function createCard() {
     makeToni: element,
     setPose() {},
     chime() {},
-    EXERCISES: [{ id: "chin", title: "Chin tucks", desc: "", reps: "", secs: 45, pose: "chin", steps: [] }],
+    EXERCISES: [{ id: "chin", title: "Chin tucks", desc: "", reps: "", secs: 45, pose: "chin", steps: ["Sit tall.", "Slide your chin back.", "Hold, release and repeat."] }],
     ResizeObserver: class { observe() {} },
     setTimeout(callback, ms) { const id = ++nextTimer; timeouts.set(id, { callback, ms }); return id; },
     clearTimeout(id) { timeouts.delete(id); },
@@ -80,4 +81,25 @@ test("snoozing during a view transition cancels its pending pose and view change
   card.fire(300);
   assert.equal(card.evaluate("phase"), "intro");
   assert.equal(card.evaluate("document.getElementById('v-ex').hidden"), true);
+});
+
+test("exercise instructions are visible before and during a stretch and reset for each reminder", () => {
+  const card = createCard();
+  card.show();
+  card.fire(2600);
+  card.fire(300);
+  assert.equal(card.evaluate("$('steps').hidden"), false);
+  assert.match(card.evaluate("$('steps').innerHTML"), /<li>Sit tall\.<\/li>/);
+  card.evaluate("start()");
+  assert.equal(card.evaluate("$('steps').hidden"), false);
+  card.evaluate("$('howto').onclick()");
+  assert.equal(card.evaluate("$('steps').hidden"), true);
+  assert.equal(card.evaluate("$('howto').attributes['aria-expanded']"), "false");
+  card.evaluate("$('howto').onclick()");
+  assert.equal(card.evaluate("$('steps').hidden"), false);
+  assert.equal(card.evaluate("$('howto').textContent"), "Hide steps");
+  card.evaluate("$('howto').onclick()");
+  card.show();
+  assert.equal(card.evaluate("$('steps').hidden"), false);
+  assert.equal(card.evaluate("$('howto').attributes['aria-expanded']"), "true");
 });
